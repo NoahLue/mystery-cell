@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>謎樣細胞 基因版</title>
+<title>謎樣細胞 體型版</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:#14283a;color:#eef8f8;font-family:system-ui,sans-serif}
@@ -19,13 +19,15 @@ button,input{font:inherit;color:inherit;background:#1b3448;border:1px solid #4d7
 #genes .bar{display:inline-block;width:44px;height:7px;background:#0e2233;border-radius:4px;vertical-align:middle;overflow:hidden}
 #genes .bar i{display:block;height:100%;background:#7fd4c1}
 #genes .on{color:#ffe9a8}
+#species{font-size:12px;text-align:center;background:#1b3448;border-radius:10px;padding:7px 10px}
 details{background:#1b3448;border-radius:10px;padding:8px}details>*:not(summary){width:100%;margin-top:6px}
 </style>
 <main>
-<div style="text-align:center;font-size:12px;opacity:.7">基因版 v0.2</div>
+<div style="text-align:center;font-size:12px;opacity:.7">體型版 v0.4</div>
 <div id="top"></div>
 <canvas id="cv" aria-label="培養皿"></canvas>
-<div id="msg" role="status">點食物直接餵。基因累積到門檻才會長出部位</div>
+<div id="msg" role="status">點食物直接餵。餵什麼，體型就往什麼靠</div>
+<div id="species" aria-label="物種比例"></div>
 <div id="genes" aria-label="基因劑量"></div>
 <div id="tabs"></div><div id="grid"></div>
 <div class="row"><input id="food" maxlength="30" placeholder="自己打食物" aria-label="食物"><button id="send" style="flex:0 0 72px">餵食</button></div>
@@ -37,18 +39,18 @@ const $=id=>document.getElementById(id),FOODS={"水果": "🍎蘋果 🍏青蘋�
 
 /*GENE-LOGIC-START*/
 /* 基因系統：食物帶基因 -> 劑量累積/衰減 -> 超過門檻才表現成部位 */
-const TYPES={bone:'脊椎節',flesh:'軟肉',leg:'腳',arm:'手',tail:'尾巴',fin:'鰭',eye:'眼睛',shell:'硬殼',horn:'角'};
-const GENES={aquatic:'水生',hard:'堅硬',sharp:'尖銳',soft:'柔軟',glow:'發光',limbs:'多肢',flight:'飛行',toxin:'毒性',regen:'再生',giant:'巨大',tiny:'微小',symmetry:'對稱',unknown:'未知',devour:'吞噬'};
+const TYPES={bone:'脊椎節',flesh:'軟肉',leg:'腳',arm:'手',tail:'尾巴',fin:'鰭',eye:'眼睛',shell:'硬殼',horn:'角',fur:'毛髮'};
+const GENES={aquatic:'水生',hard:'堅硬',sharp:'尖銳',soft:'柔軟',glow:'發光',limbs:'多肢',flight:'飛行',toxin:'毒性',regen:'再生',giant:'巨大',tiny:'微小',symmetry:'對稱',unknown:'未知',devour:'吞噬',furry:'毛茸'};
 const GKEYS=Object.keys(GENES),CORE=['bone','flesh'],clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),R=Math.random;
-const THRESH=1.6,DECAY=.9;
-const EXPRESS={aquatic:{tail:3,fin:3},hard:{shell:3,bone:2},sharp:{horn:4},soft:{flesh:4},glow:{eye:4},
+const THRESH=1.4,DECAY=.9,CAP=2.8,COST=1.4;
+const EXPRESS={aquatic:{tail:4,fin:3},hard:{shell:3,bone:3},sharp:{horn:4},soft:{flesh:4},glow:{eye:4},
  limbs:{leg:3,arm:2},flight:{fin:3,arm:1},toxin:{horn:2,flesh:2},regen:{flesh:3},
- giant:{bone:2,flesh:2},tiny:{eye:2,flesh:1},symmetry:{bone:4},unknown:{eye:3,horn:2,flesh:2},devour:{flesh:3,eye:2}};
-const GENE_HUE={aquatic:200,hard:35,sharp:0,soft:330,glow:55,limbs:110,flight:215,toxin:95,regen:150,giant:25,tiny:280,symmetry:190,unknown:265,devour:300};
+ giant:{bone:2,flesh:2},tiny:{eye:2,flesh:1},symmetry:{bone:4},unknown:{eye:3,horn:2,flesh:2,fur:1},devour:{flesh:3,eye:2},furry:{fur:4,flesh:1}};
+const GENE_HUE={aquatic:200,hard:35,sharp:0,soft:330,glow:55,limbs:110,flight:215,toxin:95,regen:150,giant:25,tiny:280,symmetry:190,unknown:265,devour:300,furry:30};
 const CAT_GENES={'水果':{soft:.7,tiny:.3,regen:.2},'蔬菜':{soft:.5,regen:.4,symmetry:.2},'主食':{soft:.6,giant:.3},
  '甜點':{soft:.8,tiny:.2,glow:.1},'飲料':{soft:.5,tiny:.2},'自然':{symmetry:.3,glow:.2,giant:.2},
  '生物':{limbs:.4,symmetry:.3,soft:.3},'日用':{hard:.5,symmetry:.3},'玩樂':{limbs:.3,glow:.2,symmetry:.2},
- '奇物':{unknown:.5,glow:.3}};
+ '奇物':{unknown:.25,glow:.2}};
 const RULES=[
  [/外星|飛碟|幽靈|護身符|魔法|神秘|DNA|輻射|生化|孢子/,{unknown:1,glow:.5,soft:.4,regen:.3}],
  [/黑洞/,{devour:1,unknown:.6,giant:.5}],
@@ -58,7 +60,7 @@ const RULES=[
  [/蝴蝶|蜜蜂|蝙蝠|羽毛|風箏|氣球|風|雲/,{flight:.9,tiny:.3}],
  [/石|鐵|齒輪|盾|鑽|龜|骨|扳|鎚|鎖|鑰匙|螺絲|鋸|剪刀|圖釘|迴紋針|手機|筆電|電池|機器|皇冠|戒指|金幣/,{hard:.9,symmetry:.3}],
  [/刺|劍|箭|龍|仙人掌|辣|角|獨角獸|暴龍|炸彈/,{sharp:.9,toxin:.3}],
- [/燈|星|陽|月|眼|鏡|水晶|電|火焰|熔岩|煙火|迪斯可|蠟燭|手電筒/,{glow:.9}],
+ [/燈|(?<!外)星|陽|月|眼|鏡|水晶|電|火焰|熔岩|煙火|迪斯可|蠟燭|手電筒/,{glow:.9}],
  [/毒|藥水|機油|醋|鹽|酒|咖啡|能量飲/,{toxin:.8,tiny:.2}],
  [/凍|糬|布丁|奶|棉|麵|豆漿|蜂蜜|果凍|奶酪|黏液|海綿|肥皂|衛生紙/,{soft:.8,regen:.3}],
  [/手|拳|球拍|魔法棒|吉他|鋼琴|爵士鼓|小號|小提琴|麥克風/,{limbs:.7,symmetry:.2}],
@@ -66,12 +68,13 @@ const RULES=[
  [/牛排|蛋糕|火鍋|鯨|漢堡|披薩|西瓜|南瓜|暴龍|榴槤|銀河/,{giant:.8}],
  [/螞蟻|豆芽|藍莓|櫻桃|藥|鹽|冰|檸檬|細菌|孢子/,{tiny:.6}],
  [/雪|冰|雨|霧|水|汁|湯|茶/,{soft:.4,aquatic:.35}],
- [/書|拼圖|骰子|指南針|沙漏|念珠|燈籠|紅包|面具|泰迪熊|禮物|拉炮/,{symmetry:.6,unknown:.2}],
- [/骷髏|骨頭/,{hard:.7,unknown:.4,toxin:.2}],
+ [/書|拼圖|骰子|指南針|沙漏|念珠|燈籠|紅包|面具|禮物|拉炮/,{symmetry:.6,unknown:.2}],
+ [/骷髏|骨頭/,{hard:1.1,unknown:.25}],
+ [/刺蝟|泰迪熊|羽毛|棉花糖|貓|狗|兔|羊|熊|絨毛|棉花|蒲公英|毛毛蟲/,{furry:1.1,soft:.4}],
  [/細菌|孢子|生化/,{regen:.7,toxin:.5,tiny:.5}],
 ];
 function foodGenes(food,cat){
- const g={};const add=o=>{for(const k in o)g[k]=Math.min(1.2,(g[k]||0)+o[k])};
+ const g={};const add=o=>{for(const k in o)g[k]=Math.max(g[k]||0,o[k])};
  if(CAT_GENES[cat])add(CAT_GENES[cat]);
  let hit=false;
  for(const[re,o,zero]of RULES)if(re.test(food)){hit=true;add(o);if(zero)zero.forEach(k=>delete g[k])}
@@ -83,11 +86,11 @@ function foodGenes(food,cat){
 }
 function addGenes(genes,foodG,allowMutate=true){
  for(const k of GKEYS)genes[k]=(genes[k]||0)*DECAY;
- for(const k in foodG)genes[k]=(genes[k]||0)+foodG[k]*.55;
+ for(const k in foodG){const cur=genes[k]||0;genes[k]=Math.min(CAP,cur+foodG[k]*.55*(cur>2?.4:1))}
  let mutated=null;
  if(allowMutate&&R()<.05){
   const pool=GKEYS.filter(k=>(genes[k]||0)>.3);
-  if(pool.length){const k=pool[R()*pool.length|0];genes[k]+=.7;mutated=k}
+  if(pool.length){const k=pool[R()*pool.length|0];genes[k]=Math.min(CAP,genes[k]+.7);mutated=k}
  }
  return mutated;
 }
@@ -97,21 +100,83 @@ function expressed(genes){
   for(const t in EXPRESS[k]){const v=EXPRESS[k][t]*(d-THRESH+.35);if(v>(w[t]||0))src[t]=k;w[t]=(w[t]||0)+v}}
  return{w,src};
 }
-function chooseType(genes){
- const{w,src}=expressed(genes),keys=Object.keys(w);
- if(!keys.length)return{type:'flesh',gene:'soft',accumulating:true};
- let t=keys.reduce((a,k)=>a+w[k],0)*R();
- for(const k of keys){t-=w[k];if(t<=0)return{type:k,gene:src[k],accumulating:false}}
- const last=keys[keys.length-1];return{type:last,gene:src[last],accumulating:false};
+function chooseType(genes,foodG,counts){
+ counts=counts||{};
+ /* 本口食物帶的主基因優先表現：餵骷髏就走堅硬、餵魚就走水生，
+    不讓之前累積的優勢基因（柔軟/未知）壟斷每一口的結果 */
+ const entries=Object.entries(foodG||{}).filter(([,v])=>v>.05);
+ let gene=null;
+ if(entries.length){
+  const max=Math.max(...entries.map(([,v])=>v));
+  const near=entries.filter(([,v])=>v>=max*.92);
+  let t=near.reduce((a,[,v])=>a+v*v,0)*R();
+  gene=near[near.length-1][0];
+  for(const[k,v]of near){t-=v*v;if(t<=0){gene=k;break}}
+ }else gene=dominantGene(genes);
+ if(!gene||(genes[gene]||0)<THRESH)return{type:'flesh',gene:gene||'soft',accumulating:true};
+ /* 同部位已有越多，再長的權重越低（眼睛尤其），逼出多樣性 */
+ const opts=Object.entries(EXPRESS[gene]).map(([t,w])=>{
+  let pen=Math.pow(1+(counts[t]||0),1.5);
+  if(t=='eye')pen*=1+Math.max(0,(counts.eye||0)-2)*2;
+  return[t,w/pen];
+ });
+ let t=opts.reduce((a,[,w])=>a+w,0)*R(),type=opts[opts.length-1][0];
+ for(const[k,w]of opts){t-=w;if(t<=0){type=k;break}}
+ /* 表現消耗劑量：優勢基因表現一次就扣，換其他基因上場 */
+ genes[gene]=Math.max(0,genes[gene]-COST);
+ return{type,gene,accumulating:false};
 }
 function dominantGene(genes){let best=null,bv=0;for(const k of GKEYS)if((genes[k]||0)>bv){bv=genes[k];best=k}return best}
 /*GENE-LOGIC-END*/
 
-const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-const fresh=()=>({n:0,id:1,size:1,hue:190,genes:{},nodes:[{id:0,p:null,type:'flesh',a:0,s:1,ph:0,last:0,h:190,gene:'soft'}],log:[]});
-let S=fresh();try{const d=JSON.parse(get('cellGene'));if(d&&d.nodes&&d.genes)S=d}catch(e){}
+/*BODY-LOGIC-START*/
+/* 體型層：食物帶物種比例，身體參數依比例在模板間漸變。餵什麼就變成什麼 */
+const SPECIES={blob:'團子',fish:'魚型',alien:'外星型',fur:'毛茸型'};
+const SKEYS=Object.keys(SPECIES);
+/* profile: 沿身體軸線（尾->頭）6 個取樣點的半徑比例 */
+const TEMPLATES={
+ blob:{len:1.0,wid:1.0,head:.55,hue:190,light:68,fur:0,eye:1,profile:[.45,.85,1,1,.85,.45]},
+ fish:{len:2.25,wid:.70,head:.30,hue:205,light:62,fur:0,eye:.85,profile:[.10,.42,.88,1,.66,.16]},
+ alien:{len:1.95,wid:.56,head:1.55,hue:262,light:32,fur:0,eye:1.7,profile:[.16,.34,.44,.58,1.12,.92]},
+ fur:{len:1.18,wid:1.16,head:.72,hue:32,light:60,fur:1,eye:1.05,profile:[.62,.96,1.06,1.02,.88,.55]},
+};
+function foodSpecies(food,cat){
+ const v={blob:.08,fish:0,alien:0,fur:0};
+ if(/魚|蝦|蟹|魷|章魚|水母|河豚|鯊|鯨|珊瑚|貝殼|海浪|壽司/.test(food))v.fish=1;
+ else if(/外星|飛碟|幽靈|黑洞|銀河|土星|衛星|火箭|神秘|DNA|輻射|生化|孢子|護身符|魔法|骷髏/.test(food))v.alien=1;
+ else if(/刺蝟|泰迪熊|羽毛|棉花糖|貓|狗|兔|羊|熊|絨毛|棉花|蒲公英|毛毛蟲|蝴蝶|蜜蜂|蝙蝠/.test(food))v.fur=1;
+ else if(cat=='生物')v.fur=.55;
+ else if(/海|水|汁|湯|雨|雪|冰/.test(food))v.fish=.45;
+ else if(/星|月|眼|鏡|水晶|電|藥水/.test(food))v.alien=.45;
+ else if(/奶|棉|麵|布丁|蜂蜜|蛋糕|糬/.test(food))v.fur=.35;
+ const t=SKEYS.reduce((a,k)=>a+v[k],0);SKEYS.forEach(k=>v[k]/=t);return v;
+}
+/* 物種權重不即時正規化：累積證據越多越穩定，混餵比例才會介於中間、不被最後幾口洗掉 */
+function updateSpecies(cur,foodV){
+ const out={};
+ for(const k of SKEYS)out[k]=(cur[k]||0)*.97+(foodV[k]||0);
+ return out;
+}
+function normalizeMix(mix){const t=SKEYS.reduce((a,k)=>a+(mix[k]||0),0)||1,out={};
+ for(const k of SKEYS)out[k]=(mix[k]||0)/t;return out;}
+function bodyParams(rawMix){const mix=normalizeMix(rawMix);
+ const P={profile:[0,0,0,0,0,0]};let hx=0,hy=0;
+ for(const k of['len','wid','head','light','fur','eye'])P[k]=0;
+ for(const k of SKEYS){const w=mix[k]||0,T=TEMPLATES[k];if(!w)continue;
+  for(const f of['len','wid','head','light','fur','eye'])P[f]+=T[f]*w;
+  T.profile.forEach((v,i)=>P.profile[i]+=v*w);
+  hx+=Math.cos(T.hue*Math.PI/180)*w;hy+=Math.sin(T.hue*Math.PI/180)*w;}
+ P.hue=(Math.atan2(hy,hx)*180/Math.PI+360)%360;
+ P.aspect=P.len/P.wid;return P;
+}
+/*BODY-LOGIC-END*/
 
-function localDir(food,cat){return{genes:foodGenes(food,cat),src:'本地'}}
+
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const fresh=()=>({n:0,id:1,size:1,hue:190,genes:{},species:{blob:2,fish:0,alien:0,fur:0},nodes:[{id:0,p:null,type:'flesh',a:0,s:1,ph:0,last:0,h:190,gene:'soft'}],log:[]});
+let S=fresh();try{const d=JSON.parse(get('cellBodyV4'));if(d&&d.nodes&&d.genes&&d.species)S=d}catch(e){}
+
+function localDir(food,cat){return{genes:foodGenes(food,cat),species:foodSpecies(food,cat),src:'本地'}}
 async function aiDir(food,key){
  const num={type:'NUMBER'},props={};GKEYS.forEach(k=>props[k]=num);
  const desc=GKEYS.map(k=>k+'='+GENES[k]).join(' ');
@@ -125,17 +190,18 @@ async function aiDir(food,key){
 
 function removeNode(n){S.nodes.forEach(c=>{if(c.p==n.id){c.p=n.p;c.a+=n.a}});S.nodes=S.nodes.filter(x=>x!=n)}
 function grow(dir){S.n++;const notes=[];
+ if(dir.species)S.species=updateSpecies(S.species,dir.species);
  const mutated=addGenes(S.genes,dir.genes);
  if(mutated)notes.push(GENES[mutated]+'基因異變');
- const{type,gene,accumulating}=chooseType(S.genes);
+ const counts={};S.nodes.forEach(n=>counts[n.type]=(counts[n.type]||0)+1);
+ const{type,gene,accumulating}=chooseType(S.genes,dir.genes,counts);
  const cores=S.nodes.filter(n=>CORE.includes(n.type));
- const hosts=type=='eye'||type=='shell'?S.nodes.filter(n=>!['eye','shell','horn'].includes(n.type)):cores;
+ const hosts=['eye','shell','fur'].includes(type)?S.nodes.filter(n=>!['eye','shell','horn','fur'].includes(n.type)):cores;
  const same=S.nodes.filter(n=>n.type==type&&n.id);
  if(accumulating){
   const dom=dominantGene(S.genes);
-  notes.push(dom?GENES[dom]+'基因累積中（'+(S.genes[dom]).toFixed(1)+'/'+THRESH+'）':'基因累積中');
-  if(same.length){const n=same[R()*same.length|0];n.s=Math.min(2.2,n.s*1.15);n.last=S.n}
- }else if(same.length&&(R()<.3||S.nodes.length>=26)){
+  notes.push(GENES[gene]+'基因累積中（'+(S.genes[gene]||0).toFixed(1)+'/'+THRESH+'）');
+ }else if(same.length&&(R()<.18||S.nodes.length>=26)){
   const n=same[R()*same.length|0];n.s=Math.min(2.2,n.s*1.3);n.last=S.n;n.gene=gene;notes.push(TYPES[type]+'變大');
  }else{
   const host=R()<.5?hosts[hosts.length-1]:hosts[R()*hosts.length|0];
@@ -157,7 +223,7 @@ function grow(dir){S.n++;const notes=[];
  return[...new Set(notes)].join('、')}
 
 /* 骨架與游泳物理（原版保留） */
-const RAD={bone:15,flesh:21,eye:9,shell:15};
+const RAD={bone:15,flesh:21,eye:9,shell:15,fur:13};
 function pose(t){const at={},segs=[],items=[];
  for(const n of orderNodes()){
   const par=n.p==null?null:at[n.p];let dir=0,x=0,y=0,r=(RAD[n.type]||7)*n.s;
@@ -188,31 +254,97 @@ function swim(P,dt){const M=[[0,0,0],[0,0,0],[0,0,0]],b=[0,0,0],now={};
 const cv=$('cv'),g=cv.getContext('2d'),W=400,B={x:200,y:200,a:0,vx:0,vy:0};let zoom=1,speed=0;
 function circle(x,y,r,f,st,lw=3){g.beginPath();g.arc(x,y,Math.max(.1,r),0,6.3);if(f){g.fillStyle=f;g.fill()}if(st){g.strokeStyle=st;g.lineWidth=lw;g.stroke()}}
 function line(pts,w,c){g.beginPath();pts.forEach(p=>g.lineTo(p[0],p[1]));g.lineWidth=w;g.strokeStyle=c;g.stroke()}
-function frame(t,dt){const P=pose(t),[vx,vy,w]=swim(P,dt),GAIN=3;
- let cx=0,cy=0;P.items.forEach(i=>{cx+=i.x;cy+=i.y});cx/=P.items.length;cy/=P.items.length;
- let ext=30;P.segs.forEach(s=>ext=Math.max(ext,Math.hypot(s.x1-cx,s.y1-cy)+10));P.items.forEach(i=>ext=Math.max(ext,Math.hypot(i.x-cx,i.y-cy)+i.r));
- const want=Math.min(48*Math.sqrt(S.size)*(1+Math.min(ext,150)/100),165)/ext;zoom+=(want-zoom)*Math.min(1,dt*3);
- const c=Math.cos(B.a),s=Math.sin(B.a),heavy=1/Math.sqrt(S.size);
- const mx=clamp((c*vx-s*vy)*GAIN*zoom*heavy,-120,120),my=clamp((s*vx+c*vy)*GAIN*zoom*heavy,-120,120);
- B.a+=clamp(w*GAIN*heavy,-3,3)*dt;B.x+=(mx+B.vx+Math.cos(t*.6)*5)*dt;B.y+=(my+B.vy+Math.sin(t*.8)*5)*dt;B.vx*=.96;B.vy*=.96;speed+=(Math.hypot(mx,my)-speed)*.02;
- const dx=B.x-200,dy=B.y-200,q=Math.hypot(dx,dy),lim=Math.max(10,185-ext*zoom*.7);if(q>lim){B.x=200+dx/q*lim;B.y=200+dy/q*lim;B.vx=-dx/q*25;B.vy=-dy/q*25}
+let disp=null;
+function frame(t,dt){
+ const target=normalizeMix(S.species);
+ if(!disp)disp={...target};
+ for(const k of SKEYS)disp[k]+=(target[k]-disp[k])*Math.min(1,dt*2.2);
+ const BP=bodyParams(disp);
+ const P=pose(t),[vx,vy,w]=swim(P,dt),GAIN=3;
+ const base=34+Math.min(S.n,30)*1.15,halfLen=base*BP.len,halfWid=base*BP.wid;
+ const ext=halfLen+34;
+ zoom+=(Math.min(1,150/ext)-zoom)*Math.min(1,dt*3);
+ const c=Math.cos(B.a),s2=Math.sin(B.a),heavy=1/Math.sqrt(S.size);
+ const mx=clamp((c*vx-s2*vy)*GAIN*zoom*heavy,-120,120),my=clamp((s2*vx+c*vy)*GAIN*zoom*heavy,-120,120);
+ B.a+=clamp(w*GAIN*heavy,-3,3)*dt*.35;B.x+=(mx+B.vx+Math.cos(t*.6)*5)*dt;B.y+=(my+B.vy+Math.sin(t*.8)*5)*dt;B.vx*=.96;B.vy*=.96;
+ const dx=B.x-200,dy=B.y-200,q=Math.hypot(dx,dy),lim=Math.max(10,188-ext*zoom*.72);
+ if(q>lim){B.x=200+dx/q*lim;B.y=200+dy/q*lim;B.vx=-dx/q*25;B.vy=-dy/q*25}
  g.clearRect(0,0,W,W);const k=1/Math.sqrt(S.size);
  for(let i=0;i<60;i++)circle((i*97.3+t*3)%400,(i*53.7+Math.sin(t*.3+i)*8+400)%400,(1.5+i%5*1.3)*k*1.6,null,'#ffffff44',1);
- g.save();g.translate(B.x,B.y);g.rotate(B.a);g.scale(zoom,zoom);g.translate(-cx,-cy);g.lineCap=g.lineJoin='round';
- const ink='#35281f',col=(h,l=68)=>`hsl(${h} 45% ${l}%)`,mix=h=>S.hue+(((h-S.hue)%360+540)%360-180)*.35;
- for(const i of P.items){if(!i.chain)continue;const big=i.n.type=='tail'?14:i.n.type=='leg'?10:9;
-  if(i.n.type=='fin'){g.beginPath();g.moveTo(i.x,i.y);i.chain.forEach(p=>g.lineTo(p[0],p[1]));const e=i.chain[3];g.lineTo(e[0]+Math.cos(i.dir+1.6)*16*i.n.s,e[1]+Math.sin(i.dir+1.6)*16*i.n.s);g.closePath();g.fillStyle=col(mix(i.n.h),72);g.fill();g.lineWidth=3;g.strokeStyle=ink;g.stroke();continue}
-  for(const pass of[0,1])i.chain.slice(1).forEach((p,j)=>{const wd=big*i.n.s*(1-j/i.chain.length*.7);line([i.chain[j],p],pass?wd:wd+5,pass?col(mix(i.n.h),64):ink)});
-  const e=i.chain[i.chain.length-1];if(i.n.type=='arm')for(const d of[-.7,0,.7])line([e,[e[0]+Math.cos(i.dir+d)*9*i.n.s,e[1]+Math.sin(i.dir+d)*9*i.n.s]],4,ink);
-  if(i.n.type=='leg')line([e,[e[0]+Math.cos(i.dir+1.4)*10*i.n.s,e[1]+Math.sin(i.dir+1.4)*10*i.n.s]],6*i.n.s,ink)}
- const core=P.items.filter(i=>CORE.includes(i.n.type)),at={};P.items.forEach(i=>at[i.n.id]=i);
- for(const pass of[0,1])for(const i of core){const c2=pass?col(mix(i.n.h),i.n.type=='bone'?60:70):ink,add=pass?0:4;const p=at[i.n.p];
-  if(p)line([[p.x,p.y],[i.x,i.y]],Math.min(i.r,p.r)*1.5+add*2,c2);circle(i.x,i.y,i.r+add,c2)}
- for(const i of core)if(i.n.type=='bone')line([[i.x+Math.cos(i.dir+1.57)*i.r*.6,i.y+Math.sin(i.dir+1.57)*i.r*.6],[i.x-Math.cos(i.dir+1.57)*i.r*.6,i.y-Math.sin(i.dir+1.57)*i.r*.6]],3,'#ffffff77');
- for(const i of P.items){if(i.n.type=='shell'){g.beginPath();g.arc(i.x,i.y,i.r*1.2,i.dir-1.7,i.dir+1.7);g.closePath();g.fillStyle=col(mix(i.n.h),48);g.fill();g.strokeStyle=ink;g.lineWidth=4;g.stroke();circle(i.x,i.y,i.r*.5,null,'#ffffff66',2)}
-  if(i.n.type=='horn'){const L=30*i.n.s,d=i.dir;g.beginPath();g.moveTo(i.x+Math.cos(d+1.57)*7,i.y+Math.sin(d+1.57)*7);g.quadraticCurveTo(i.x+Math.cos(d)*L*.7,i.y+Math.sin(d)*L*.7,i.x+Math.cos(d+.35)*L,i.y+Math.sin(d+.35)*L);g.lineTo(i.x+Math.cos(d-1.57)*7,i.y+Math.sin(d-1.57)*7);g.closePath();g.fillStyle='#ead9ac';g.fill();g.strokeStyle=ink;g.lineWidth=3;g.stroke()}}
- for(const i of P.items)if(i.n.type=='eye'){circle(i.x,i.y,i.r,'#fffdf2',ink,3);circle(i.x+Math.cos(t+i.n.ph)*i.r*.3,i.y+Math.sin(t*.7+i.n.ph)*i.r*.3,i.r*.45,'#241a18')}
- if(!S.n)circle(3,2,7,'#ffffff66',ink,2);
+ g.save();g.translate(B.x,B.y);g.rotate(B.a);g.scale(zoom,zoom);g.lineCap=g.lineJoin='round';
+ const ink='#2b211b',col=(h,l)=>`hsl(${h} 48% ${l}%)`;
+ const counts={};S.nodes.forEach(n=>counts[n.type]=(counts[n.type]||0)+1);
+ /* 身體軸線取樣：x 由尾(-halfLen)到頭(+halfLen)，半徑依模板 profile 插值，游泳波浪沿軸傳遞 */
+ const N=26,pts=[];
+ const profAt=u=>{const x=u*5,i=Math.min(4,Math.floor(x)),f=x-i;
+  return BP.profile[i]*(1-f)+BP.profile[i+1]*f};
+ for(let i=0;i<=N;i++){const u=i/N,x=-halfLen+2*halfLen*u;
+  const wave=Math.sin(t*4.2-u*5.2)*(3+9*(1-u))*(0.35+disp.fish*.9+disp.alien*.4);
+  pts.push({x,y:wave,r:Math.max(2,halfWid*profAt(u))});}
+ const head=pts[N-3],tail=pts[1];
+ /* 尾鰭：魚型比例越高越大，尾巴零件再加成 */
+ const tailScale=disp.fish*1.15+(counts.tail||0)*.35;
+ if(tailScale>.12){const L=halfWid*(.9+tailScale),fl=Math.sin(t*4.2)*.35;
+  g.beginPath();g.moveTo(tail.x,tail.y);
+  g.lineTo(tail.x-L,tail.y-L*.72+fl*L*.4);g.lineTo(tail.x-L*.55,tail.y+fl*L*.2);
+  g.lineTo(tail.x-L,tail.y+L*.72+fl*L*.4);g.closePath();
+  g.fillStyle=col(BP.hue,BP.light+8);g.fill();g.lineWidth=3;g.strokeStyle=ink;g.stroke();}
+ /* 腳/手零件：沿身體下緣 */
+ const limbs=(counts.leg||0)+(counts.arm||0);
+ for(let i=0;i<Math.min(limbs,6);i++){const u=.25+.55*(limbs==1?.5:i/(limbs-1||1)),pt=pts[Math.round(u*N)];
+  const sw=Math.sin(t*5+i*1.7)*.5,L=halfWid*.85;
+  line([[pt.x,pt.y+pt.r*.55],[pt.x+Math.sin(sw)*L*.5,pt.y+pt.r*.55+L]],7,col(BP.hue,BP.light-12));
+  circle(pt.x+Math.sin(sw)*L*.5,pt.y+pt.r*.55+L,4.5,col(BP.hue,BP.light-12),ink,2);}
+ /* 身體本體：平滑封閉輪廓 */
+ const outline=[];
+ pts.forEach(p=>outline.push([p.x,p.y-p.r]));
+ [...pts].reverse().forEach(p=>outline.push([p.x,p.y+p.r]));
+ g.beginPath();
+ outline.forEach((p,i)=>{const n=outline[(i+1)%outline.length];
+  const mx2=(p[0]+n[0])/2,my2=(p[1]+n[1])/2;
+  if(i==0)g.moveTo(mx2,my2);else g.quadraticCurveTo(p[0],p[1],mx2,my2);});
+ g.closePath();
+ const grad=g.createLinearGradient(0,-halfWid,0,halfWid);
+ grad.addColorStop(0,col(BP.hue,Math.min(82,BP.light+14)));
+ grad.addColorStop(.55,col(BP.hue,BP.light));
+ grad.addColorStop(1,col(BP.hue,Math.max(18,BP.light-16)));
+ g.fillStyle=grad;g.fill();g.lineWidth=3.5;g.strokeStyle=ink;g.stroke();
+ /* 脊椎節零件：沿軸線的骨節 */
+ if(counts.bone)for(let i=0;i<Math.min(counts.bone+2,7);i++){const pt=pts[4+i*3];
+  line([[pt.x,pt.y-pt.r*.55],[pt.x,pt.y+pt.r*.55]],3,'#ffffff88');}
+ /* 硬殼零件：背部殼片 */
+ if(counts.shell){const pt=pts[Math.round(N*.45)];
+  g.beginPath();g.arc(pt.x,pt.y-pt.r*.25,pt.r*.95,Math.PI*1.08,Math.PI*1.92);g.closePath();
+  g.fillStyle=col(35,42);g.fill();g.lineWidth=3;g.strokeStyle=ink;g.stroke();}
+ /* 鰭零件 + 魚型背鰭 */
+ const finScale=disp.fish*.8+(counts.fin||0)*.4;
+ if(finScale>.15){const pt=pts[Math.round(N*.42)],L=halfWid*(.55+finScale*.5);
+  g.beginPath();g.moveTo(pt.x-halfWid*.5,pt.y-pt.r*.8);
+  g.quadraticCurveTo(pt.x,pt.y-pt.r*.8-L,pt.x+halfWid*.55,pt.y-pt.r*.75);g.closePath();
+  g.fillStyle=col(BP.hue,BP.light+10);g.fill();g.lineWidth=3;g.strokeStyle=ink;g.stroke();}
+ /* 毛髮：毛茸比例 + 毛髮零件，沿輪廓長毛 */
+ const furAmt=BP.fur+(counts.fur||0)*.25;
+ if(furAmt>.08){const nFur=Math.round(46*furAmt);
+  for(let i=0;i<nFur;i++){const u=(i+.5)/nFur,pt=pts[Math.round(u*N)],side=i%2?1:-1;
+   const a=side*Math.PI/2+(Math.sin(i*12.9)*.5)+Math.sin(t*3+i)*.12,L=halfWid*(.28+((i*7)%5)*.05)*Math.min(1.4,furAmt);
+   line([[pt.x,pt.y+side*pt.r*.92],[pt.x+Math.cos(a)*L,pt.y+side*pt.r*.92+Math.sin(a)*L]],3,col(BP.hue,Math.max(22,BP.light-24)));}}
+ /* 角零件：頭頂 */
+ for(let i=0;i<Math.min(counts.horn||0,3);i++){const hx=head.x-halfWid*.2+i*halfWid*.28,hy=head.y-head.r*.8;
+  g.beginPath();g.moveTo(hx-5,hy);g.quadraticCurveTo(hx+3,hy-halfWid*.55,hx+halfWid*.34,hy-halfWid*.72);
+  g.lineTo(hx+6,hy);g.closePath();g.fillStyle='#ead9ac';g.fill();g.lineWidth=2.5;g.strokeStyle=ink;g.stroke();}
+ /* 眼睛：一顆主眼（外星型放大）+ 眼睛零件 */
+ const eyeR=halfWid*.30*BP.eye,ex=head.x+halfWid*.18,ey=head.y-head.r*.22;
+ circle(ex,ey,eyeR,'#fffdf2',ink,3);
+ circle(ex+eyeR*.32,ey,eyeR*.48,'#1d1512');
+ const extraEyes=Math.min(Math.max(0,(counts.eye||0)-1),4);
+ for(let i=0;i<extraEyes;i++){const pt=pts[N-6-i*3],r=eyeR*.55;
+  circle(pt.x,pt.y-pt.r*.3,r,'#fffdf2',ink,2.5);circle(pt.x+r*.3,pt.y-pt.r*.3,r*.45,'#1d1512');}
+ /* 嘴：魚型小圓嘴 / 外星型細縫 / 其他微笑 */
+ const mxp=head.x+head.r*.72,myp=head.y+head.r*.34;
+ if(disp.fish>.45)circle(mxp,myp,halfWid*.10,'#7a3b3b',ink,2);
+ else if(disp.alien>.45)line([[mxp-halfWid*.22,myp],[mxp+halfWid*.14,myp+2]],3,ink);
+ else{g.beginPath();g.arc(mxp-halfWid*.08,myp-halfWid*.1,halfWid*.16,.15,Math.PI*.75);
+  g.lineWidth=3;g.strokeStyle=ink;g.stroke();}
  g.restore();return P}
 function size(){const d=Math.min(2,devicePixelRatio||1),w=cv.clientWidth;cv.width=cv.height=w*d;g.setTransform(w*d/W,0,0,w*d/W,0,0)}
 new ResizeObserver(size).observe(cv);
@@ -222,14 +354,15 @@ function ui(){const c={};S.nodes.slice(1).forEach(n=>c[n.type]=(c[n.type]||0)+1)
  $('top').textContent=`第 ${S.n} 口・體型 ${S.size.toFixed(1)} 倍・`+(Object.entries(c).map(([k,v])=>TYPES[k]+v).join(' ')||'單細胞');
  const top=GKEYS.map(k=>[k,S.genes[k]||0]).filter(([,v])=>v>.05).sort((a,b)=>b[1]-a[1]).slice(0,6);
  $('genes').innerHTML=top.length
-  ?'基因劑量（門檻 '+THRESH+'，達標會亮）：'+top.map(([k,v])=>`<span class="g${v>=THRESH?' on':''}">${GENES[k]} ${v.toFixed(1)} <span class="bar"><i style="width:${Math.min(100,v/THRESH*100)}%"></i></span></span>`).join('')
+  ?'基因劑量（門檻 '+THRESH+'，上限 '+CAP+'，達標會亮）：'+top.map(([k,v])=>`<span class="g${v>=THRESH?' on':''}">${GENES[k]} ${v.toFixed(1)} <span class="bar"><i style="width:${Math.min(100,v/CAP*100)}%"></i></span></span>`).join('')
   :'基因劑量：還沒有，餵點東西開始調配方';
+ const nm=normalizeMix(S.species);$('species').textContent='物種比例：'+SKEYS.map(k=>SPECIES[k]+Math.round(nm[k]*100)+'%').join(' ');
  $('log').replaceChildren(...S.log.map(t=>{const li=document.createElement('li');li.textContent=t;return li}))}
 let busy=false;
 async function feed(food,cat){if(busy||!food)return false;busy=true;const mine=S,key=$('key').value.trim();let dir,err='';
  if(key){$('msg').textContent='消化中…';try{dir=await aiDir(food,key)}catch(e){err='（AI 失敗 '+e.message+'）'}}
- busy=false;if(S!==mine)return false;dir=dir||localDir(food,cat);const note=grow(dir);
- S.log.unshift(`${food}：${note}・${dir.src}`);S.log.length=Math.min(S.log.length,60);$('msg').textContent=food+' → '+note+err;set('cellGene',JSON.stringify(S));ui();return true}
+ busy=false;if(S!==mine)return false;dir=dir||localDir(food,cat);if(!dir.species)dir.species=foodSpecies(food,cat);const note=grow(dir);
+ S.log.unshift(`${food}：${note}・${dir.src}`);S.log.length=Math.min(S.log.length,60);$('msg').textContent=food+' → '+note+err;set('cellBodyV4',JSON.stringify(S));ui();return true}
 const split=x=>x.match(/^(.*?)([\u3400-\u9fffA-Za-z0-9]+)$/);
 const ALL=Object.entries(FOODS).flatMap(([cat,list])=>list.split(' ').map(x=>[split(x)[2],cat]));
 const any=()=>ALL[R()*ALL.length|0];
@@ -239,10 +372,16 @@ Object.keys(FOODS).forEach(k=>{const b=document.createElement('button');b.textCo
 const typed=()=>{const v=$('food').value.trim();$('food').value='';feed(v,'')};$('send').onclick=typed;$('food').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)typed()};
 $('rand').onclick=()=>{const[f,c]=any();feed(f,c)};
 $('ten').onclick=async()=>{const m=S;$('ten').disabled=true;for(let i=0;i<10&&S===m;i++){const[f,c]=any();if(!await feed(f,c))break;await new Promise(r=>setTimeout(r,600))}$('ten').disabled=false};
-let armed=0;$('reset').onclick=()=>{if(Date.now()-armed<3000){S=fresh();prev={};armed=0;set('cellGene',JSON.stringify(S));$('reset').textContent='重置';$('msg').textContent='新的細胞';ui()}else{armed=Date.now();$('reset').textContent='再按一次';setTimeout(()=>$('reset').textContent='重置',3000)}};
+let armed=0;$('reset').onclick=()=>{if(Date.now()-armed<3000){S=fresh();prev={};armed=0;set('cellBodyV4',JSON.stringify(S));$('reset').textContent='重置';$('msg').textContent='新的細胞';ui()}else{armed=Date.now();$('reset').textContent='再按一次';setTimeout(()=>$('reset').textContent='重置',3000)}};
 $('key').value=get('petriKey')||'';$('key').oninput=()=>set('petriKey',$('key').value.trim());
 let last=performance.now();
 function loop(now){const dt=clamp((now-last)/1000,.001,.04);last=now;frame(now/1000,dt);requestAnimationFrame(loop)}
+const demo=new URLSearchParams(location.search).get('demo');
+if(demo){const seq={fish:['小魚','生物'],alien:['外星黏液','奇物'],fur:['泰迪熊','玩樂']}[demo];
+ S=fresh();disp=null;
+ if(seq)for(let i=0;i<10;i++)grow(localDir(seq[0],seq[1]));
+ else if(demo=='mix'){for(let i=0;i<5;i++)grow(localDir('小魚','生物'));for(let i=0;i<5;i++)grow(localDir('外星黏液','奇物'))}
+ disp=normalizeMix(S.species);}
 ui();size();requestAnimationFrame(loop);
 </script>
 </html>
